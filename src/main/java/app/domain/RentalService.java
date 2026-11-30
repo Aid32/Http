@@ -88,12 +88,37 @@ public class RentalService {
         if (name != null) m.setName(name);
         return m;
     }
-
     public synchronized  void deleteMember(long id) {
         Member m = getMember(id);
         if (!m.getActiveRentals().isEmpty())
             throw new DomainException(ErrorCode.BAD_REQUEST, "cannot delete member with active rentals");
         members.remove(id);
+    }
+
+    public synchronized void rent(long memberId, long equipmentId) {
+        Member m = getMember(memberId);
+        Equipment e = getEquipment(equipmentId);
+        if (e.getStatus() != EquipmentStatus.AVAILABLE)
+            throw new DomainException(ErrorCode.CONFLICT, "equipment is not available (status: " + e.getStatus() + ")");
+        if (m.getActiveRentals().size() >= m.getMembershipType().maxRentals)
+            throw new DomainException(ErrorCode.CONFLICT, "rental limit exceeded (max: " + m.getMembershipType().maxRentals + ")");
+
+        e.setStatus(EquipmentStatus.RENTED);
+        e.setRentedBy(memberId);
+        e.setRentedUntil(LocalDateTime.now().plusDays(m.getMembershipType().rentalDays).toString());
+        m.addRental(equipmentId);
+
+    }
+    public synchronized void returnEquipment(long memberId, long equipmentId) {
+        Member m = getMember(memberId);
+        Equipment e = getEquipment(equipmentId);
+        if (e.getStatus() != EquipmentStatus.RENTED || !Objects.equals(e.getRentedBy(), memberId))
+            throw new DomainException(ErrorCode.CONFLICT, "equipment is not rented by this member");
+
+        e.setStatus(EquipmentStatus.AVAILABLE);
+        e.setRentedBy(null);
+        e.setRentedUntil(null);
+        m.removeRental(equipmentId);
     }
 
 }
