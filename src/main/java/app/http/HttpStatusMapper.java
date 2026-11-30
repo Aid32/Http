@@ -1,4 +1,4 @@
-package app.domain;
+package app.http;
 
 import app.domain.ErrorCode;
 
