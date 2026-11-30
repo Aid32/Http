@@ -80,6 +80,17 @@ public class MemberHandler implements HttpHandler {
                 service.rent(id, equipmentId);
                 Responses.noContent(ex);
             }
+            else if (parts.length == 5 && parts[3].equals("rentals")) {
+                if (!"DELETE".equals(method)) {
+                    ex.getResponseHeaders().set("Allow", "DELETE");
+                    Responses.error(ex, 405, "method not allowed");
+                    return;
+                }
+                long memberId = Long.parseLong(parts[2]);
+                long equipmentId = Long.parseLong(parts[4]);
+                service.returnEquipment(memberId, equipmentId);
+                Responses.noContent(ex);
+            }
             else {
                 Responses.error(ex, 404, "not found");
             }

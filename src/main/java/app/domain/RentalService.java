@@ -33,15 +33,18 @@ public class RentalService {
     }
     public synchronized Equipment getEquipment(long id){
         Equipment e = equipment.get(id);
-        if (e == null)  throw new DomainException(ErrorCode.NOT_FOUND, "equipment not found" + id);
+        if (e == null)  throw new DomainException(ErrorCode.NOT_FOUND, "equipment not found: " + id);
         return e;
     }
     public synchronized Equipment updateEquipment(long id, String name, String type, EquipmentStatus status) {
         Equipment e = getEquipment(id);
-        if(name == null && type == null && status == null)
-            throw new DomainException(ErrorCode.CONFLICT, "at least one field required");
+        if (name == null && type == null && status == null)
+            throw new DomainException(ErrorCode.BAD_REQUEST, "at least one field required");
+
         if (status != null){
             if(e.getStatus() == EquipmentStatus.RENTED && status != EquipmentStatus.RENTED)
+                throw new DomainException(ErrorCode.CONFLICT, "cannot change status while rented; return first");
+            if (status == EquipmentStatus.RENTED && e.getStatus() != EquipmentStatus.RENTED)
                 throw new DomainException(ErrorCode.CONFLICT, "status RENTED can only be set via rental operation");
         }
         if (name != null) e.setName(name);
@@ -58,7 +61,7 @@ public class RentalService {
 
     public synchronized Member createMember(String name, MembershipType type) {
         if (name == null || name.isBlank() || type == null)
-            throw new DomainException(ErrorCode.BAD_REQUEST, "cannot delete rented equipment");
+            throw new DomainException(ErrorCode.BAD_REQUEST, "name and membershipType required");
         Member m = new Member(memberSeq.getAndIncrement(), name, type);
         members.put(m.getId(), m);
         return m;
@@ -73,7 +76,7 @@ public class RentalService {
     }
     public synchronized Member getMember(long id) {
         Member m =members.get(id);
-        if (m == null) throw new DomainException(ErrorCode.NOT_FOUND, "member not found" + id);
+        if (m == null) throw new DomainException(ErrorCode.NOT_FOUND, "member not found: " + id);
         return m;
     }
     public synchronized Member updateMember(long id, String name, MembershipType type) {
@@ -91,7 +94,7 @@ public class RentalService {
     public synchronized  void deleteMember(long id) {
         Member m = getMember(id);
         if (!m.getActiveRentals().isEmpty())
-            throw new DomainException(ErrorCode.BAD_REQUEST, "cannot delete member with active rentals");
+            throw new DomainException(ErrorCode.CONFLICT, "cannot delete member with active rentals");
         members.remove(id);
     }
 
