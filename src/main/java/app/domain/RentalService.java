@@ -63,7 +63,7 @@ public class RentalService {
         members.put(m.getId(), m);
         return m;
     }
-    public synchronized List<Member> listMember(MembershipType type){
+    public synchronized List<Member> listMembers(MembershipType type){
         List<Member> result = new ArrayList<>();
         for (Member m : members.values()) {
             if (type != null && m.getMembershipType() != type) continue;
