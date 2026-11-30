@@ -22,7 +22,6 @@ public class RentalService {
         equipment.put(e.getId(), e);
         return e;
     }
-
     public synchronized List<Equipment> listEquipment(EquipmentStatus status, String type) {
         List<Equipment> result = new ArrayList<>();
         for (Equipment e : equipment.values()) {
@@ -32,13 +31,11 @@ public class RentalService {
         }
         return result;
     }
-
     public synchronized Equipment getEquipment(long id){
         Equipment e = equipment.get(id);
         if (e == null)  throw new DomainException(ErrorCode.NOT_FOUND, "equipment not found" + id);
         return e;
     }
-
     public synchronized Equipment updateEquipment(long id, String name, String type, EquipmentStatus status) {
         Equipment e = getEquipment(id);
         if(name == null && type == null && status == null)
@@ -52,7 +49,6 @@ public class RentalService {
         if (status != null) e.setStatus(status);
         return e;
     }
-
     public synchronized void deleteEquipment(long id){
         Equipment e = getEquipment(id);
         if (e.getStatus() == EquipmentStatus.RENTED)
@@ -60,5 +56,44 @@ public class RentalService {
         equipment.remove(id);
     }
 
+    public synchronized Member createMember(String name, MembershipType type) {
+        if (name == null || name.isBlank() || type == null)
+            throw new DomainException(ErrorCode.BAD_REQUEST, "cannot delete rented equipment");
+        Member m = new Member(memberSeq.getAndIncrement(), name, type);
+        members.put(m.getId(), m);
+        return m;
+    }
+    public synchronized List<Member> listMember(MembershipType type){
+        List<Member> result = new ArrayList<>();
+        for (Member m : members.values()) {
+            if (type != null && m.getMembershipType() != type) continue;
+            result.add(m);
+        }
+        return result;
+    }
+    public synchronized Member getMember(long id) {
+        Member m =members.get(id);
+        if (m == null) throw new DomainException(ErrorCode.NOT_FOUND, "member not found" + id);
+        return m;
+    }
+    public synchronized Member updateMember(long id, String name, MembershipType type) {
+        Member m =getMember(id);
+        if (name == null && type == null)
+            throw new DomainException(ErrorCode.BAD_REQUEST, "at least one field required");
+        if (type != null && type != m.getMembershipType()){
+            if (m.getActiveRentals().size() > type.maxRentals)
+                throw new DomainException(ErrorCode.CONFLICT, "cannot downgrade: too many active rentals");
+            m.setMembershipType(type);
+        }
+        if (name != null) m.setName(name);
+        return m;
+    }
+
+    public synchronized  void deleteMember(long id) {
+        Member m = getMember(id);
+        if (!m.getActiveRentals().isEmpty())
+            throw new DomainException(ErrorCode.BAD_REQUEST, "cannot delete member with active rentals");
+        members.remove(id);
+    }
 
 }
