@@ -12,16 +12,17 @@ import java.util.Objects;
 
 @Service
 public class RentalService {
+
     private final EquipmentRepository equipmentRepository;
     private final MemberRepository memberRepository;
 
-    public RentalService(EquipmentRepository equipmentRepository, MemberRepository memberRepository){
+    public RentalService(EquipmentRepository equipmentRepository, MemberRepository memberRepository) {
         this.equipmentRepository = equipmentRepository;
         this.memberRepository = memberRepository;
     }
 
     public synchronized Equipment createEquipment(String name, String type, EquipmentStatus status) {
-        if(name == null || name.isBlank() || type == null || type.isBlank())
+        if (name == null || name.isBlank() || type == null || type.isBlank())
             throw new DomainException(ErrorCode.BAD_REQUEST, "name and type required");
         Equipment e = new Equipment(equipmentRepository.nextId(), name, type);
         if (status != null) {
@@ -31,6 +32,7 @@ public class RentalService {
         }
         return equipmentRepository.save(e);
     }
+
     public synchronized List<Equipment> listEquipment(EquipmentStatus status, String type) {
         List<Equipment> result = new ArrayList<>();
         for (Equipment e : equipmentRepository.findAll()) {
@@ -40,17 +42,19 @@ public class RentalService {
         }
         return result;
     }
-    public synchronized Equipment getEquipment(long id){
-        return equipmentRepository.findById(id).orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND,
-                "equipment not found: " + id));
+
+    public synchronized Equipment getEquipment(long id) {
+        return equipmentRepository.findById(id)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "equipment not found: " + id));
     }
+
     public synchronized Equipment updateEquipment(long id, String name, String type, EquipmentStatus status) {
         Equipment e = getEquipment(id);
         if (name == null && type == null && status == null)
             throw new DomainException(ErrorCode.BAD_REQUEST, "at least one field required");
 
-        if (status != null){
-            if(e.getStatus() == EquipmentStatus.RENTED && status != EquipmentStatus.RENTED)
+        if (status != null) {
+            if (e.getStatus() == EquipmentStatus.RENTED && status != EquipmentStatus.RENTED)
                 throw new DomainException(ErrorCode.CONFLICT, "cannot change status while rented; return first");
             if (status == EquipmentStatus.RENTED && e.getStatus() != EquipmentStatus.RENTED)
                 throw new DomainException(ErrorCode.CONFLICT, "status RENTED can only be set via rental operation");
@@ -60,7 +64,8 @@ public class RentalService {
         if (status != null) e.setStatus(status);
         return e;
     }
-    public synchronized void deleteEquipment(long id){
+
+    public synchronized void deleteEquipment(long id) {
         Equipment e = getEquipment(id);
         if (e.getStatus() == EquipmentStatus.RENTED)
             throw new DomainException(ErrorCode.CONFLICT, "cannot delete rented equipment");
@@ -73,7 +78,8 @@ public class RentalService {
         Member m = new Member(memberRepository.nextId(), name, type);
         return memberRepository.save(m);
     }
-    public synchronized List<Member> listMembers(MembershipType type){
+
+    public synchronized List<Member> listMembers(MembershipType type) {
         List<Member> result = new ArrayList<>();
         for (Member m : memberRepository.findAll()) {
             if (type != null && m.getMembershipType() != type) continue;
@@ -81,15 +87,17 @@ public class RentalService {
         }
         return result;
     }
+
     public synchronized Member getMember(long id) {
-        return memberRepository.findById(id).orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND,
-                "member not found: " + id));
+        return memberRepository.findById(id)
+                .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "member not found: " + id));
     }
+
     public synchronized Member updateMember(long id, String name, MembershipType type) {
-        Member m =getMember(id);
+        Member m = getMember(id);
         if (name == null && type == null)
             throw new DomainException(ErrorCode.BAD_REQUEST, "at least one field required");
-        if (type != null && type != m.getMembershipType()){
+        if (type != null && type != m.getMembershipType()) {
             if (m.getActiveRentals().size() > type.maxRentals)
                 throw new DomainException(ErrorCode.CONFLICT, "cannot downgrade: too many active rentals");
             m.setMembershipType(type);
@@ -97,11 +105,12 @@ public class RentalService {
         if (name != null) m.setName(name);
         return m;
     }
-    public synchronized  void deleteMember(long id) {
+
+    public synchronized void deleteMember(long id) {
         Member m = getMember(id);
         if (!m.getActiveRentals().isEmpty())
             throw new DomainException(ErrorCode.CONFLICT, "cannot delete member with active rentals");
-       memberRepository.deleteById(id);
+        memberRepository.deleteById(id);
     }
 
     public synchronized void rent(long memberId, long equipmentId) {
@@ -116,8 +125,8 @@ public class RentalService {
         e.setRentedBy(memberId);
         e.setRentedUntil(LocalDateTime.now().plusDays(m.getMembershipType().rentalDays).toString());
         m.addRental(equipmentId);
-
     }
+
     public synchronized void returnEquipment(long memberId, long equipmentId) {
         Member m = getMember(memberId);
         Equipment e = getEquipment(equipmentId);
@@ -129,5 +138,4 @@ public class RentalService {
         e.setRentedUntil(null);
         m.removeRental(equipmentId);
     }
-
 }
