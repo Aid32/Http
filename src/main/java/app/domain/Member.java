@@ -37,7 +37,7 @@ public class Member {
     public MembershipType getMembershipType() { return membershipType; }
     public void setMembershipType(MembershipType membershipType) { this.membershipType = membershipType; }
     public List<Rental> getRentals() { return rentals; }
-
+    public void addRental(Rental rental) { rentals.add(rental); }
     public List<Rental> getActiveRentals() {
         return rentals.stream().filter(Rental::isActive).toList();
     }

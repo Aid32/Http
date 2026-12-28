@@ -46,7 +46,7 @@ public class RentalService {
             return equipmentRepository.findByStatus(status);
         if (type != null)
             return equipmentRepository.findByTypeIgnoreCase(type);
-        return equipmentRepository.findAll();
+        return equipmentRepository.findAllWithRentals();
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +93,7 @@ public class RentalService {
     @Transactional(readOnly = true)
     public List<Member> listMembers(MembershipType type) {
         return type == null
-                ? memberRepository.findAll()
+                ? memberRepository.findAllWithRentals()
                 : memberRepository.findAllByMembershipType(type);
     }
 

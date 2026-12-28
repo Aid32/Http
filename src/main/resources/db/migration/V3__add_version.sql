@@ -1,0 +1,2 @@
+ALTER TABLE equipment ADD COLUMN version BIGINT;
+ALTER TABLE members ADD COLUMN version BIGINT;

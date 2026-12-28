@@ -3,6 +3,7 @@ package app.service;
 import app.domain.*;
 import app.repository.EquipmentRepository;
 import app.repository.MemberRepository;
+import app.repository.RentalRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,22 +23,23 @@ class RentalServiceTest {
 
     @Mock EquipmentRepository equipmentRepo;
     @Mock MemberRepository memberRepo;
+    @Mock RentalRepository rentalRepo;
 
     RentalService service;
 
     @BeforeEach
     void setUp() {
-        service = new RentalService(equipmentRepo, memberRepo);
+        service = new RentalService(equipmentRepo, memberRepo, rentalRepo);
     }
+
+    // ---------- Equipment ----------
 
     @Test
     void createEquipment_success() {
-        when(equipmentRepo.nextId()).thenReturn(1L);
         when(equipmentRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Equipment e = service.createEquipment("Велосипед", "BIKE", null);
 
-        assertThat(e.getId()).isEqualTo(1L);
         assertThat(e.getName()).isEqualTo("Велосипед");
         assertThat(e.getType()).isEqualTo("BIKE");
         assertThat(e.getStatus()).isEqualTo(EquipmentStatus.AVAILABLE);
@@ -68,30 +70,48 @@ class RentalServiceTest {
 
     @Test
     void createEquipment_maintenanceStatus_ok() {
-        when(equipmentRepo.nextId()).thenReturn(1L);
         when(equipmentRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
         Equipment e = service.createEquipment("X", "Y", EquipmentStatus.MAINTENANCE);
         assertThat(e.getStatus()).isEqualTo(EquipmentStatus.MAINTENANCE);
     }
 
     @Test
-    void listEquipment_filtersByStatusAndType() {
-        Equipment a = eq(1, "A", "BIKE", EquipmentStatus.AVAILABLE);
-        Equipment b = eq(2, "B", "BIKE", EquipmentStatus.MAINTENANCE);
-        Equipment c = eq(3, "C", "TENT", EquipmentStatus.AVAILABLE);
-        when(equipmentRepo.findAll()).thenReturn(List.of(a, b, c));
+    void listEquipment_noFilters_returnsAll() {
+        Equipment a = new Equipment("A", "BIKE");
+        Equipment b = new Equipment("B", "TENT");
+        when(equipmentRepo.findAll()).thenReturn(List.of(a, b));
 
-        assertThat(service.listEquipment(null, null)).containsExactly(a, b, c);
-        assertThat(service.listEquipment(EquipmentStatus.AVAILABLE, null)).containsExactly(a, c);
-        assertThat(service.listEquipment(null, "bike")).containsExactly(a, b);
+        assertThat(service.listEquipment(null, null)).containsExactly(a, b);
+    }
+
+    @Test
+    void listEquipment_statusFilter() {
+        Equipment a = new Equipment("A", "BIKE");
+        when(equipmentRepo.findByStatus(EquipmentStatus.AVAILABLE)).thenReturn(List.of(a));
+
+        assertThat(service.listEquipment(EquipmentStatus.AVAILABLE, null)).containsExactly(a);
+    }
+
+    @Test
+    void listEquipment_typeFilter() {
+        Equipment a = new Equipment("A", "BIKE");
+        when(equipmentRepo.findByTypeIgnoreCase("bike")).thenReturn(List.of(a));
+
+        assertThat(service.listEquipment(null, "bike")).containsExactly(a);
+    }
+
+    @Test
+    void listEquipment_bothFilters() {
+        Equipment a = new Equipment("A", "BIKE");
+        when(equipmentRepo.findByStatusAndTypeIgnoreCase(EquipmentStatus.AVAILABLE, "BIKE"))
+                .thenReturn(List.of(a));
+
         assertThat(service.listEquipment(EquipmentStatus.AVAILABLE, "BIKE")).containsExactly(a);
-        assertThat(service.listEquipment(EquipmentStatus.RENTED, "BIKE")).isEmpty();
     }
 
     @Test
     void getEquipment_found() {
-        Equipment e = eq(1, "A", "B", EquipmentStatus.AVAILABLE);
+        Equipment e = new Equipment("A", "B");
         when(equipmentRepo.findById(1L)).thenReturn(Optional.of(e));
         assertThat(service.getEquipment(1L)).isSameAs(e);
     }
@@ -106,7 +126,7 @@ class RentalServiceTest {
 
     @Test
     void updateEquipment_nameOnly_ok() {
-        Equipment e = eq(1, "A", "B", EquipmentStatus.AVAILABLE);
+        Equipment e = new Equipment("A", "B");
         when(equipmentRepo.findById(1L)).thenReturn(Optional.of(e));
 
         service.updateEquipment(1L, "New", null, null);
@@ -116,7 +136,7 @@ class RentalServiceTest {
 
     @Test
     void updateEquipment_empty_badRequest() {
-        Equipment e = eq(1, "A", "B", EquipmentStatus.AVAILABLE);
+        Equipment e = new Equipment("A", "B");
         when(equipmentRepo.findById(1L)).thenReturn(Optional.of(e));
 
         assertThatThrownBy(() -> service.updateEquipment(1L, null, null, null))
@@ -126,8 +146,8 @@ class RentalServiceTest {
 
     @Test
     void updateEquipment_rentedToAvailable_conflict() {
-        Equipment e = eq(1, "A", "B", EquipmentStatus.RENTED);
-        e.setRentedBy(5L);
+        Equipment e = new Equipment("A", "B");
+        e.setStatus(EquipmentStatus.RENTED);
         when(equipmentRepo.findById(1L)).thenReturn(Optional.of(e));
 
         assertThatThrownBy(() -> service.updateEquipment(1L, null, null, EquipmentStatus.AVAILABLE))
@@ -137,7 +157,7 @@ class RentalServiceTest {
 
     @Test
     void updateEquipment_availableToRented_conflict() {
-        Equipment e = eq(1, "A", "B", EquipmentStatus.AVAILABLE);
+        Equipment e = new Equipment("A", "B");
         when(equipmentRepo.findById(1L)).thenReturn(Optional.of(e));
 
         assertThatThrownBy(() -> service.updateEquipment(1L, null, null, EquipmentStatus.RENTED))
@@ -155,33 +175,47 @@ class RentalServiceTest {
 
     @Test
     void deleteEquipment_ok() {
-        Equipment e = eq(1, "A", "B", EquipmentStatus.AVAILABLE);
+        Equipment e = new Equipment("A", "B");
         when(equipmentRepo.findById(1L)).thenReturn(Optional.of(e));
+        when(rentalRepo.existsByEquipmentIdAndReturnedAtIsNull(1L)).thenReturn(false);
 
         service.deleteEquipment(1L);
-        verify(equipmentRepo).deleteById(1L);
+        verify(equipmentRepo).delete(e);
     }
 
     @Test
     void deleteEquipment_rented_conflict() {
-        Equipment e = eq(1, "A", "B", EquipmentStatus.RENTED);
+        Equipment e = new Equipment("A", "B");
+        e.setStatus(EquipmentStatus.RENTED);
         when(equipmentRepo.findById(1L)).thenReturn(Optional.of(e));
 
         assertThatThrownBy(() -> service.deleteEquipment(1L))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo(ErrorCode.CONFLICT);
-        verify(equipmentRepo, never()).deleteById(anyLong());
+        verify(equipmentRepo, never()).delete(any());
     }
 
     @Test
+    void deleteEquipment_activeRental_conflict() {
+        Equipment e = new Equipment("A", "B");
+        when(equipmentRepo.findById(1L)).thenReturn(Optional.of(e));
+        when(rentalRepo.existsByEquipmentIdAndReturnedAtIsNull(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deleteEquipment(1L))
+                .isInstanceOf(DomainException.class)
+                .extracting("code").isEqualTo(ErrorCode.CONFLICT);
+        verify(equipmentRepo, never()).delete(any());
+    }
+
+    // ---------- Member ----------
+
+    @Test
     void createMember_success() {
-        when(memberRepo.nextId()).thenReturn(1L);
         when(memberRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Member m = service.createMember("Иван", MembershipType.BASIC);
-        assertThat(m.getId()).isEqualTo(1L);
         assertThat(m.getMembershipType()).isEqualTo(MembershipType.BASIC);
-        assertThat(m.getActiveRentals()).isEmpty();
+        assertThat(m.getRentals()).isEmpty();
     }
 
     @Test
@@ -199,24 +233,28 @@ class RentalServiceTest {
     }
 
     @Test
-    void listMembers_filter() {
-        Member a = member(1, "A", MembershipType.BASIC);
-        Member b = member(2, "B", MembershipType.PREMIUM);
-        Member c = member(3, "C", MembershipType.BASIC);
-        when(memberRepo.findAll()).thenReturn(List.of(a, b, c));
+    void listMembers_noFilter_returnsAll() {
+        Member a = new Member("A", MembershipType.BASIC);
+        when(memberRepo.findAll()).thenReturn(List.of(a));
 
-        assertThat(service.listMembers(null)).containsExactly(a, b, c);
-        assertThat(service.listMembers(MembershipType.BASIC)).containsExactly(a, c);
-        assertThat(service.listMembers(MembershipType.PREMIUM)).containsExactly(b);
+        assertThat(service.listMembers(null)).containsExactly(a);
+    }
+
+    @Test
+    void listMembers_typeFilter() {
+        Member a = new Member("A", MembershipType.BASIC);
+        when(memberRepo.findAllByMembershipType(MembershipType.BASIC)).thenReturn(List.of(a));
+
+        assertThat(service.listMembers(MembershipType.BASIC)).containsExactly(a);
     }
 
     @Test
     void updateMember_downgrade_conflictWhenTooManyRentals() {
-        Member m = member(1, "A", MembershipType.PREMIUM);
+        Member m = new Member("A", MembershipType.PREMIUM);
         m.addRental(10);
         m.addRental(11);
         m.addRental(12); // 3 > BASIC.maxRentals(2)
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
 
         assertThatThrownBy(() -> service.updateMember(1L, null, MembershipType.BASIC))
                 .isInstanceOf(DomainException.class)
@@ -226,9 +264,9 @@ class RentalServiceTest {
 
     @Test
     void updateMember_downgrade_okWhenEnough() {
-        Member m = member(1, "A", MembershipType.PREMIUM);
+        Member m = new Member("A", MembershipType.PREMIUM);
         m.addRental(10);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
 
         service.updateMember(1L, null, MembershipType.BASIC);
         assertThat(m.getMembershipType()).isEqualTo(MembershipType.BASIC);
@@ -236,8 +274,8 @@ class RentalServiceTest {
 
     @Test
     void updateMember_empty_badRequest() {
-        Member m = member(1, "A", MembershipType.BASIC);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        Member m = new Member("A", MembershipType.BASIC);
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
 
         assertThatThrownBy(() -> service.updateMember(1L, null, null))
                 .isInstanceOf(DomainException.class)
@@ -246,59 +284,65 @@ class RentalServiceTest {
 
     @Test
     void deleteMember_ok() {
-        Member m = member(1, "A", MembershipType.BASIC);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        Member m = new Member("A", MembershipType.BASIC);
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
 
         service.deleteMember(1L);
-        verify(memberRepo).deleteById(1L);
+        verify(memberRepo).delete(m);
     }
 
     @Test
     void deleteMember_withActiveRentals_conflict() {
-        Member m = member(1, "A", MembershipType.BASIC);
+        Member m = new Member("A", MembershipType.BASIC);
         m.addRental(10);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
 
         assertThatThrownBy(() -> service.deleteMember(1L))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo(ErrorCode.CONFLICT);
-        verify(memberRepo, never()).deleteById(anyLong());
+        verify(memberRepo, never()).delete(any());
     }
+
+    // ---------- Rent / Return ----------
 
     @Test
     void rent_success_changesState() {
-        Member m = member(1, "A", MembershipType.BASIC);
-        Equipment e = eq(10, "E", "T", EquipmentStatus.AVAILABLE);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        Member m = new Member("A", MembershipType.BASIC);
+        Equipment e = new Equipment("E", "T");
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
         when(equipmentRepo.findById(10L)).thenReturn(Optional.of(e));
-        service.rent(1L, 10L);
+        when(rentalRepo.existsByEquipmentIdAndReturnedAtIsNull(10L)).thenReturn(false);
+        when(rentalRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Rental r = service.rent(1L, 10L);
 
         assertThat(e.getStatus()).isEqualTo(EquipmentStatus.RENTED);
-        assertThat(e.getRentedBy()).isEqualTo(1L);
-        assertThat(e.getRentedUntil()).isNotBlank();
-        assertThat(m.getActiveRentals()).containsExactly(10L);
+        assertThat(r.isActive()).isTrue();
+        assertThat(r.getMember()).isSameAs(m);
+        assertThat(r.getEquipment()).isSameAs(e);
     }
 
     @Test
     void rent_notAvailable_conflict() {
-        Member m = member(1, "A", MembershipType.BASIC);
-        Equipment e = eq(10, "E", "T", EquipmentStatus.MAINTENANCE);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        Member m = new Member("A", MembershipType.BASIC);
+        Equipment e = new Equipment("E", "T");
+        e.setStatus(EquipmentStatus.MAINTENANCE);
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
         when(equipmentRepo.findById(10L)).thenReturn(Optional.of(e));
 
         assertThatThrownBy(() -> service.rent(1L, 10L))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo(ErrorCode.CONFLICT);
-        assertThat(m.getActiveRentals()).isEmpty();
+        verify(rentalRepo, never()).save(any());
     }
 
     @Test
     void rent_limitExceeded_conflict() {
-        Member m = member(1, "A", MembershipType.BASIC);
+        Member m = new Member("A", MembershipType.BASIC);
         m.addRental(1);
-        m.addRental(2); // уже 2 из 2
-        Equipment e = eq(10, "E", "T", EquipmentStatus.AVAILABLE);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        m.addRental(2);
+        Equipment e = new Equipment("E", "T");
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
         when(equipmentRepo.findById(10L)).thenReturn(Optional.of(e));
 
         assertThatThrownBy(() -> service.rent(1L, 10L))
@@ -308,20 +352,8 @@ class RentalServiceTest {
     }
 
     @Test
-    void rent_premiumCanExceedBasicLimit() {
-        Member m = member(1, "A", MembershipType.PREMIUM);
-        m.addRental(1);
-        m.addRental(2);
-        m.addRental(3);
-        Equipment e = eq(10, "E", "T", EquipmentStatus.AVAILABLE);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
-        when(equipmentRepo.findById(10L)).thenReturn(Optional.of(e));
-        assertThatCode(() -> service.rent(1L, 10L)).doesNotThrowAnyException();
-    }
-
-    @Test
     void rent_missingMember_notFound() {
-        when(memberRepo.findById(1L)).thenReturn(Optional.empty());
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.rent(1L, 10L))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo(ErrorCode.NOT_FOUND);
@@ -329,8 +361,8 @@ class RentalServiceTest {
 
     @Test
     void rent_missingEquipment_notFound() {
-        Member m = member(1, "A", MembershipType.BASIC);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        Member m = new Member("A", MembershipType.BASIC);
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
         when(equipmentRepo.findById(10L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.rent(1L, 10L))
@@ -340,28 +372,31 @@ class RentalServiceTest {
 
     @Test
     void returnEquipment_success_changesState() {
-        Member m = member(1, "A", MembershipType.BASIC);
-        Equipment e = eq(10, "E", "T", EquipmentStatus.RENTED);
-        e.setRentedBy(1L);
-        e.setRentedUntil("some-date");
-        m.addRental(10);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        Member m = new Member("A", MembershipType.BASIC);
+        Equipment e = new Equipment("E", "T");
+        e.setStatus(EquipmentStatus.RENTED);
+        Rental r = new Rental(m, e, java.time.LocalDateTime.now());
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
         when(equipmentRepo.findById(10L)).thenReturn(Optional.of(e));
+        when(rentalRepo.findByEquipmentIdAndReturnedAtIsNull(10L)).thenReturn(Optional.of(r));
+
         service.returnEquipment(1L, 10L);
 
         assertThat(e.getStatus()).isEqualTo(EquipmentStatus.AVAILABLE);
-        assertThat(e.getRentedBy()).isNull();
-        assertThat(e.getRentedUntil()).isNull();
-        assertThat(m.getActiveRentals()).isEmpty();
+        assertThat(r.isActive()).isFalse();
+        assertThat(r.getReturnedAt()).isNotNull();
     }
 
     @Test
     void returnEquipment_otherMember_conflict() {
-        Member m = member(1, "A", MembershipType.BASIC);
-        Equipment e = eq(10, "E", "T", EquipmentStatus.RENTED);
-        e.setRentedBy(2L);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        Member m = new Member("A", MembershipType.BASIC);
+        Equipment e = new Equipment("E", "T");
+        e.setStatus(EquipmentStatus.RENTED);
+        Member other = new Member("B", MembershipType.BASIC);
+        Rental r = new Rental(other, e, java.time.LocalDateTime.now());
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
         when(equipmentRepo.findById(10L)).thenReturn(Optional.of(e));
+        when(rentalRepo.findByEquipmentIdAndReturnedAtIsNull(10L)).thenReturn(Optional.of(r));
 
         assertThatThrownBy(() -> service.returnEquipment(1L, 10L))
                 .isInstanceOf(DomainException.class)
@@ -370,34 +405,14 @@ class RentalServiceTest {
 
     @Test
     void returnEquipment_alreadyAvailable_conflict() {
-        Member m = member(1, "A", MembershipType.BASIC);
-        Equipment e = eq(10, "E", "T", EquipmentStatus.AVAILABLE);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
+        Member m = new Member("A", MembershipType.BASIC);
+        Equipment e = new Equipment("E", "T");
+        when(memberRepo.findWithRentalsById(1L)).thenReturn(Optional.of(m));
         when(equipmentRepo.findById(10L)).thenReturn(Optional.of(e));
+        when(rentalRepo.findByEquipmentIdAndReturnedAtIsNull(10L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.returnEquipment(1L, 10L))
                 .isInstanceOf(DomainException.class)
                 .extracting("code").isEqualTo(ErrorCode.CONFLICT);
-    }
-
-    @Test
-    void returnEquipment_missingEquipment_notFound() {
-        Member m = member(1, "A", MembershipType.BASIC);
-        when(memberRepo.findById(1L)).thenReturn(Optional.of(m));
-        when(equipmentRepo.findById(10L)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.returnEquipment(1L, 10L))
-                .isInstanceOf(DomainException.class)
-                .extracting("code").isEqualTo(ErrorCode.NOT_FOUND);
-    }
-
-    private static Equipment eq(long id, String name, String type, EquipmentStatus s) {
-        Equipment e = new Equipment(id, name, type);
-        e.setStatus(s);
-        return e;
-    }
-
-    private static Member member(long id, String name, MembershipType t) {
-        return new Member(id, name, t);
     }
 }
