@@ -106,6 +106,39 @@ req "PUT /equipment (без id)"   405 PUT    "/equipment"
 req "DELETE /members (без id)"  405 DELETE "/members"
 req "GET /members/1/rentals"    405 GET    "/members/1/rentals"
 
+echo -e "\n=== Связанные объекты в списках (п.5 ТЗ) ==="
+req "GET /members (с арендами)"   200 GET "/members"
+req "GET /members/1 (с арендами)" 200 GET "/members/1"
+req "GET /equipment (с арендами)" 200 GET "/equipment"
+
+echo -e "\n=== Проверка наличия rentals в ответе ==="
+if curl -s "$BASE/members" | grep -q '"rentals"'; then
+    echo -e "${GREEN}[OK]${NC}   GET /members содержит поле rentals"
+    PASS=$((PASS+1))
+else
+    echo -e "${RED}[FAIL]${NC} GET /members не содержит rentals"
+    FAIL=$((FAIL+1))
+fi
+
+if curl -s "$BASE/members/1" | grep -q '"rentals"'; then
+    echo -e "${GREEN}[OK]${NC}   GET /members/1 содержит поле rentals"
+    PASS=$((PASS+1))
+else
+    echo -e "${RED}[FAIL]${NC} GET /members/1 не содержит rentals"
+    FAIL=$((FAIL+1))
+fi
+
+echo -e "\n=== N+1: список из 30+ участников (п.5 ТЗ) ==="
+for i in $(seq 1 30); do
+    curl -s -o /dev/null -X POST "$BASE/equipment" \
+        -H "Content-Type: application/json" \
+        -d "{\"name\":\"E$i\",\"type\":\"T\"}"
+    curl -s -o /dev/null -X POST "$BASE/members" \
+        -H "Content-Type: application/json" \
+        -d "{\"name\":\"M$i\",\"membershipType\":\"BASIC\"}"
+done
+req "GET /members (30+ с арендами)" 200 GET "/members"
+
 echo ""
 echo "========================================="
 echo -e "PASS: ${GREEN}$PASS${NC}   FAIL: ${RED}$FAIL${NC}"

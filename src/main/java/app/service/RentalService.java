@@ -51,7 +51,7 @@ public class RentalService {
 
     @Transactional(readOnly = true)
     public Equipment getEquipment(Long id) {
-        return equipmentRepository.findById(id)
+        return equipmentRepository.findWithRentalsById(id)
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "equipment not found: " + id));
     }
 
@@ -125,21 +125,18 @@ public class RentalService {
         memberRepository.delete(m);
     }
 
-    /**
-     * Транзакционная операция, меняющая два связанных объекта:
-     * создаёт Rental и переводит Equipment в RENTED.
-     * При любой ошибке не сохраняется ничего.
-     */
+
     @Transactional
     public Rental rent(Long memberId, Long equipmentId) {
         Member m = memberRepository.findWithRentalsById(memberId)
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "member not found: " + memberId));
-        Equipment e = equipmentRepository.findById(equipmentId)
+        Equipment e = equipmentRepository.findWithRentalsById(equipmentId)
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "equipment not found: " + equipmentId));
 
         if (e.getStatus() != EquipmentStatus.AVAILABLE)
             throw new DomainException(ErrorCode.CONFLICT, "equipment is not available (status: " + e.getStatus() + ")");
-        if (m.getActiveRentals().size() >= m.getMembershipType().maxRentals)
+        long active = rentalRepository.countByMemberIdAndReturnedAtIsNull(memberId);
+        if (active >= m.getMembershipType().maxRentals)
             throw new DomainException(ErrorCode.CONFLICT, "rental limit exceeded (max: " + m.getMembershipType().maxRentals + ")");
         if (rentalRepository.existsByEquipmentIdAndReturnedAtIsNull(equipmentId))
             throw new DomainException(ErrorCode.CONFLICT, "equipment already has active rental");
@@ -153,13 +150,13 @@ public class RentalService {
     public void returnEquipment(Long memberId, Long equipmentId) {
         Member m = memberRepository.findWithRentalsById(memberId)
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "member not found: " + memberId));
-        Equipment e = equipmentRepository.findById(equipmentId)
+        Equipment e = equipmentRepository.findWithRentalsById(equipmentId)
                 .orElseThrow(() -> new DomainException(ErrorCode.NOT_FOUND, "equipment not found: " + equipmentId));
 
         Rental r = rentalRepository.findByEquipmentIdAndReturnedAtIsNull(equipmentId)
                 .orElseThrow(() -> new DomainException(ErrorCode.CONFLICT, "equipment is not rented"));
 
-        if (!r.getMember().getId().equals(memberId))
+        if (r.getMember() != m)
             throw new DomainException(ErrorCode.CONFLICT, "equipment is not rented by this member");
 
         r.markReturned(LocalDateTime.now());

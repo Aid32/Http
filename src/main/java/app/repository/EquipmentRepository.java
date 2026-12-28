@@ -11,8 +11,13 @@ import java.util.Optional;
 
 public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
 
+    @EntityGraph(attributePaths = {"rentals"})
     List<Equipment> findByStatusAndTypeIgnoreCase(EquipmentStatus status, String type);
+
+    @EntityGraph(attributePaths = {"rentals"})
     List<Equipment> findByStatus(EquipmentStatus status);
+
+    @EntityGraph(attributePaths = {"rentals"})
     List<Equipment> findByTypeIgnoreCase(String type);
 
     @EntityGraph(attributePaths = {"rentals"})
