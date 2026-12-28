@@ -1,55 +1,50 @@
 package app.domain;
 
+import jakarta.persistence.*;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "equipment")
 public class Equipment {
-    private final long id;
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
     private String name;
+
+    @Column(nullable = false)
     private String type;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     private EquipmentStatus status = EquipmentStatus.AVAILABLE;
-    private Long rentedBy;
-    private String rentedUntil;
 
-    public Equipment(long id, String name, String type){
-        this.id = id;
+    @OneToMany(mappedBy = "equipment", fetch = FetchType.LAZY)
+    private List<Rental> rentals = new ArrayList<>();
+
+    @Version
+    private Long version;
+
+    protected Equipment() {}
+
+    public Equipment(String name, String type) {
         this.name = name;
         this.type = type;
     }
 
-    public long getId() {
-        return id;
-    }
+    public Long getId() { return id; }
 
-    public String getName() {
-        return name;
-    }
-    public void setName(String name) {
-        this.name = name;
-    }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
 
-    public String getType() {
-        return type;
-    }
-    public void setType(String type) {
-        this.type = type;
-    }
+    public String getType() { return type; }
+    public void setType(String type) { this.type = type; }
 
-    public EquipmentStatus getStatus() {
-        return status;
-    }
-    public void setStatus(EquipmentStatus status) {
-        this.status = status;
-    }
+    public EquipmentStatus getStatus() { return status; }
+    public void setStatus(EquipmentStatus status) { this.status = status; }
 
-    public Long getRentedBy() {
-        return rentedBy;
-    }
-    public void setRentedBy(Long rentedBy) {
-        this.rentedBy = rentedBy;
-    }
-
-    public String getRentedUntil() {
-        return rentedUntil;
-    }
-    public void setRentedUntil(String rentedUntil) {
-        this.rentedUntil = rentedUntil;
-    }
+    public List<Rental> getRentals() { return rentals; }
 }
