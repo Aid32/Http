@@ -1,38 +1,21 @@
 package app.repository;
 
 import app.domain.Member;
-import org.springframework.stereotype.Repository;
+import app.domain.MembershipType;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.util.Map;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 
-@Repository
-public class MemberRepository {private final Map<Long, Member> storage = new LinkedHashMap<>();
-    private final AtomicLong seq = new AtomicLong(1);
+public interface MemberRepository extends JpaRepository<Member, Long> {
 
-    public synchronized long nextId(){
-        return seq.getAndIncrement();
-    }
+    @EntityGraph(attributePaths = {"rentals", "rentals.equipment"})
+    List<Member> findAllByMembershipType(MembershipType type);
 
-    public synchronized Member save(Member m) {
-        storage.put(m.getId(), m);
-        return m;
-    }
+    @EntityGraph(attributePaths = {"rentals", "rentals.equipment"})
+    List<Member> findAll();
 
-    public synchronized Optional<Member> findById(long id) {
-        return Optional.ofNullable(storage.get(id));
-    }
-
-    public synchronized List<Member> findAll() {
-        return new ArrayList<>(storage.values());
-    }
-
-    public synchronized void deleteById(long id) {
-        storage.remove(id);
-    }
+    @EntityGraph(attributePaths = {"rentals", "rentals.equipment"})
+    Optional<Member> findWithRentalsById(Long id);
 }
-

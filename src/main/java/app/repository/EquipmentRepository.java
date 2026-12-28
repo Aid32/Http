@@ -1,38 +1,22 @@
 package app.repository;
 
 import app.domain.Equipment;
-import org.springframework.stereotype.Repository;
+import app.domain.EquipmentStatus;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.util.Map;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 
-@Repository
-public class EquipmentRepository {
-    private final Map<Long, Equipment> storage = new LinkedHashMap<>();
-    private final AtomicLong seq = new AtomicLong(1);
+public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
 
-    public synchronized long nextId(){
-        return seq.getAndIncrement();
-    }
+    List<Equipment> findByStatusAndTypeIgnoreCase(EquipmentStatus status, String type);
+    List<Equipment> findByStatus(EquipmentStatus status);
+    List<Equipment> findByTypeIgnoreCase(String type);
 
-    public synchronized Equipment save(Equipment e) {
-        storage.put(e.getId(), e);
-        return e;
-    }
+    @EntityGraph(attributePaths = {"rentals"})
+    Optional<Equipment> findWithRentalsById(Long id);
 
-    public synchronized Optional<Equipment> findById(long id) {
-        return Optional.ofNullable(storage.get(id));
-    }
-
-    public synchronized List<Equipment> findAll() {
-        return new ArrayList<>(storage.values());
-    }
-
-    public synchronized void deleteById(long id) {
-        storage.remove(id);
-    }
+    @EntityGraph(attributePaths = {"rentals"})
+    List<Equipment> findAll();
 }

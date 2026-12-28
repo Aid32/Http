@@ -1,46 +1,44 @@
 package app.domain;
 
+import jakarta.persistence.*;
 import java.util.ArrayList;
 import java.util.List;
 
+@Entity
+@Table(name = "members")
 public class Member {
-    private final long id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
     private String name;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, name = "membership_type")
     private MembershipType membershipType;
-    private final List<Long> activeRentals = new ArrayList<>();
 
-    public Member(long id, String name, MembershipType membershipType) {
-        this.id = id;
+    @OneToMany(mappedBy = "member", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<Rental> rentals = new ArrayList<>();
+
+    @Version
+    private Long version;
+
+    protected Member() {}
+
+    public Member(String name, MembershipType membershipType) {
         this.name = name;
         this.membershipType = membershipType;
     }
 
-    public long getId() {
-        return id;
-    }
+    public Long getId() { return id; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public MembershipType getMembershipType() { return membershipType; }
+    public void setMembershipType(MembershipType membershipType) { this.membershipType = membershipType; }
+    public List<Rental> getRentals() { return rentals; }
 
-    public String getName() {
-        return name;
-    }
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public MembershipType getMembershipType() {
-        return membershipType;
-    }
-    public void setMembershipType(MembershipType membershipType) {
-        this.membershipType = membershipType;
-    }
-
-    public List<Long> getActiveRentals() {
-        return List.copyOf(activeRentals);
-    }
-
-    public void addRental(long equipmentId) {
-        activeRentals.add(equipmentId);
-    }
-    public void removeRental(long equipmentId) {
-        activeRentals.remove(Long.valueOf(equipmentId));
+    public List<Rental> getActiveRentals() {
+        return rentals.stream().filter(Rental::isActive).toList();
     }
 }
